@@ -255,8 +255,6 @@ export function calculateStats(records: MeterRecord[]): StatsSummary {
       if (tt.includes('hư') || tt.includes('hỏng')) dienKeHuHong++;
       if (tt.includes('mất dòng') || tt.includes('mất áp')) matDongMatAp++;
       if (tt.includes('không kiểm tra được') || tt.includes('khóa cửa') || tt.includes('vắng')) khongKiemTraDuoc++;
-    } else if (r.chiNiem === 'Không') {
-      batThuongCount++;
     }
 
     if (r.phanNhomCongTacHienTruong) {

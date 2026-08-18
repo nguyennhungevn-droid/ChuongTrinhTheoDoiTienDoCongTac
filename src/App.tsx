@@ -235,10 +235,10 @@ export default function App() {
     });
   }, [records, filter]);
 
-  // Statistics
+  // Overall Statistics from master Google Sheet records (Cố định theo Google Sheets)
   const stats: StatsSummary = useMemo(() => {
-    return calculateStats(filteredRecords);
-  }, [filteredRecords]);
+    return calculateStats(records);
+  }, [records]);
 
   // Reset Filters
   const handleResetFilter = () => {
@@ -499,12 +499,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Global KPI Stat Cards (always available and clickable to filter) */}
-        <StatCards
-          stats={stats}
-          filter={filter}
-          setFilter={setFilter}
-        />
+        {/* Global KPI Stat Cards (Hiển thị số liệu tổng quan cố định từ Google Sheet) */}
+        <StatCards stats={stats} />
 
         {/* Multi-Dimensional Filter Bar (Chỉ hiển thị ở các tab danh sách, bảng dữ liệu, không hiển thị ở tab Dashboard trực quan) */}
         {currentTab !== 'dashboard' && (

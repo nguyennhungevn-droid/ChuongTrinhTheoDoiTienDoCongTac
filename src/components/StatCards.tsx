@@ -3,35 +3,21 @@ import {
   CheckCircle2, 
   Clock, 
   AlertTriangle, 
-  Lock, 
-  Unlock, 
-  Layers, 
-  Activity, 
-  Users,
-  EyeOff,
-  Flame,
-  CalendarClock
+  Layers
 } from 'lucide-react';
-import { StatsSummary, FilterState } from '../types';
+import { StatsSummary } from '../types';
 
 interface StatCardsProps {
   stats: StatsSummary;
-  filter: FilterState;
-  setFilter: React.Dispatch<React.SetStateAction<FilterState>>;
 }
 
-export const StatCards: React.FC<StatCardsProps> = ({ stats, filter, setFilter }) => {
+export const StatCards: React.FC<StatCardsProps> = ({ stats }) => {
   return (
     <div className="grid grid-cols-2 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
       {/* 1. Tổng số công tơ quản lý */}
       <div 
         id="card-total-meters"
-        onClick={() => setFilter(prev => ({ ...prev, ketQuaXuLy: 'all', chiHienThiBatThuong: false, tinhTrang: 'all' }))}
-        className={`bg-white rounded-xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer relative overflow-hidden ${
-          filter.ketQuaXuLy === 'all' && !filter.chiHienThiBatThuong && filter.tinhTrang === 'all'
-            ? 'border-blue-500 ring-2 ring-blue-500/20'
-            : 'border-slate-200'
-        }`}
+        className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs relative overflow-hidden"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -58,12 +44,7 @@ export const StatCards: React.FC<StatCardsProps> = ({ stats, filter, setFilter }
       {/* 2. Đã kiểm tra & hoàn thành */}
       <div 
         id="card-completed-meters"
-        onClick={() => setFilter(prev => ({ ...prev, ketQuaXuLy: 'Đã xử lý', chiHienThiBatThuong: false }))}
-        className={`bg-white rounded-xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer relative overflow-hidden ${
-          filter.ketQuaXuLy === 'Đã xử lý'
-            ? 'border-emerald-500 ring-2 ring-emerald-500/20'
-            : 'border-slate-200'
-        }`}
+        className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs relative overflow-hidden"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-emerald-700">
@@ -93,12 +74,7 @@ export const StatCards: React.FC<StatCardsProps> = ({ stats, filter, setFilter }
       {/* 3. Đang xử lý / Chưa kiểm tra */}
       <div 
         id="card-pending-meters"
-        onClick={() => setFilter(prev => ({ ...prev, ketQuaXuLy: 'Chưa xử lý', chiHienThiBatThuong: false }))}
-        className={`bg-white rounded-xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer relative overflow-hidden ${
-          filter.ketQuaXuLy === 'Chưa xử lý'
-            ? 'border-amber-500 ring-2 ring-amber-500/20'
-            : 'border-slate-200'
-        }`}
+        className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs relative overflow-hidden"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-amber-700">
@@ -124,12 +100,7 @@ export const StatCards: React.FC<StatCardsProps> = ({ stats, filter, setFilter }
       {/* 4. Phát hiện bất thường / Chì niêm */}
       <div 
         id="card-abnormal-meters"
-        onClick={() => setFilter(prev => ({ ...prev, chiHienThiBatThuong: !prev.chiHienThiBatThuong }))}
-        className={`bg-white rounded-xl border p-4 shadow-sm hover:shadow-md transition cursor-pointer relative overflow-hidden ${
-          filter.chiHienThiBatThuong
-            ? 'border-rose-500 ring-2 ring-rose-500/20 bg-rose-50/30'
-            : 'border-slate-200'
-        }`}
+        className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs relative overflow-hidden"
       >
         <div className="flex items-center justify-between">
           <span className="text-xs font-semibold uppercase tracking-wider text-rose-700">
@@ -144,13 +115,13 @@ export const StatCards: React.FC<StatCardsProps> = ({ stats, filter, setFilter }
             {stats.batThuongCount.toLocaleString()}
           </span>
           <span className="text-xs font-bold text-rose-700 bg-rose-100 px-2 py-0.5 rounded-full">
-            {stats.khongChiNiem} không chì
+            {((stats.batThuongCount / (stats.tongSoQuanLy || 1)) * 100).toFixed(1)}%
           </span>
         </div>
         <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
           <span>{stats.dienKeMoDen} mờ đen • {stats.dienKeQuaHan} quá hạn</span>
-          <span className="text-rose-600 font-semibold text-[11px] underline">
-            {filter.chiHienThiBatThuong ? 'Bỏ lọc' : 'Lọc nhanh'}
+          <span className="text-slate-400 text-[11px]">
+            {stats.khongChiNiem} không chì
           </span>
         </div>
       </div>

@@ -100,26 +100,15 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
   // State to toggle between Station Type (Loại trạm) and Area (Khu vực)
   const [stationViewMode, setStationViewMode] = useState<'loaiTram' | 'khuVuc'>('loaiTram');
 
-  // 3. Data: Thống kê Theo Loại Trạm (Station Type)
+  // 3. Data: Thống kê Theo Loại Trạm từ Google Sheet (100% Trạm CD)
   const stationTypeData = useMemo(() => {
     const totalAll = records.length || 1;
     const map: Record<string, { name: string; shortName: string; total: number; pending: number; completed: number }> = {};
 
     records.forEach(r => {
-      let rawType = r.loaiTramChiTiet || r.loaiTram || 'Khác';
-      let name = rawType;
-      let shortName = rawType;
-
-      if (rawType.toLowerCase().includes('gián tiếp hạ thế') || rawType === 'CD') {
-        name = 'Trạm Chuyên Dùng (Gián tiếp HT)';
-        shortName = 'Trạm CD (HT)';
-      } else if (rawType.toLowerCase().includes('trực tiếp') || rawType === 'CC') {
-        name = 'Trạm Công Cộng (Đo đếm trực tiếp)';
-        shortName = 'Trạm CC (TT)';
-      } else if (rawType.toLowerCase().includes('trung thế') || rawType.toLowerCase().includes('22kv')) {
-        name = 'Trạm 22kV (Trung thế)';
-        shortName = 'Trạm 22kV';
-      }
+      const rawCode = (r.loaiTram || 'CD').trim();
+      let name = rawCode === 'CD' ? 'Trạm Chuyên Dùng (CD)' : `Trạm ${rawCode}`;
+      let shortName = rawCode;
 
       if (!map[name]) {
         map[name] = { name, shortName, total: 0, pending: 0, completed: 0 };
@@ -140,30 +129,24 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
     })).sort((a, b) => b.total - a.total);
   }, [records]);
 
-  // Data: Thống kê Theo Nhóm Khu Vực (Area / Location)
+  // Data: Thống kê Theo Khu Vực từ Google Sheet (Khu vực Phú Mỹ)
   const areaData = useMemo(() => {
     const totalAll = records.length || 1;
     const map: Record<string, { name: string; shortName: string; total: number; pending: number; completed: number }> = {};
 
     records.forEach(r => {
-      let area = (r.khuVuc || '').trim();
-      if (!area) {
-        if (r.diaChiKhachHang && r.diaChiKhachHang.includes('Phường')) {
-          const match = r.diaChiKhachHang.match(/Phường\s+([^,]+)/i);
-          area = match ? match[1].trim() : 'Phú Mỹ';
-        } else {
-          area = 'Phú Mỹ';
-        }
-      }
+      const rawArea = (r.khuVuc || 'Phú Mỹ').trim();
+      const name = `Khu vực ${rawArea}`;
+      const shortName = rawArea;
 
-      if (!map[area]) {
-        map[area] = { name: `Khu vực ${area}`, shortName: area, total: 0, pending: 0, completed: 0 };
+      if (!map[name]) {
+        map[name] = { name, shortName, total: 0, pending: 0, completed: 0 };
       }
-      map[area].total += 1;
+      map[name].total += 1;
       if (r.ketQuaXuLy.toLowerCase().includes('đã xử lý')) {
-        map[area].completed += 1;
+        map[name].completed += 1;
       } else {
-        map[area].pending += 1;
+        map[name].pending += 1;
       }
     });
 
@@ -289,16 +272,32 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
 
   // 6. Chart: Defects / Abnormalities Breakdown
   const defectData = useMemo(() => {
-    const dMap: Record<string, number> = {};
+    const dMap: Record<string, { name: string; fullName: string; count: number }> = {};
     records.forEach(r => {
       if (r.tinhTrang && r.tinhTrang !== 'Hoạt động bình thường') {
-        const shortStatus = r.tinhTrang.length > 25 ? r.tinhTrang.slice(0, 25) + '...' : r.tinhTrang;
-        dMap[shortStatus] = (dMap[shortStatus] || 0) + 1;
+        const full = r.tinhTrang.trim();
+        const shortStatus = full.length > 30 ? full.slice(0, 30) + '...' : full;
+        if (!dMap[full]) {
+          dMap[full] = { name: shortStatus, fullName: full, count: 0 };
+        }
+        dMap[full].count += 1;
       }
     });
 
-    return Object.entries(dMap).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
+    return Object.values(dMap)
+      .map(item => ({ name: item.name, fullName: item.fullName, value: item.count }))
+      .sort((a, b) => b.value - a.value);
   }, [records]);
+
+  // Total abnormal count and percentage
+  const totalDefects = useMemo(() => {
+    return defectData.reduce((acc, curr) => acc + curr.value, 0);
+  }, [defectData]);
+
+  const defectPercentage = useMemo(() => {
+    const totalAll = records.length || 1;
+    return ((totalDefects / totalAll) * 100).toFixed(1);
+  }, [totalDefects, records.length]);
 
   return (
     <div className="space-y-6 mb-8">
@@ -556,8 +555,8 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
               </div>
             </div>
 
-            {/* List of Station Types or Areas with Detailed Numbers & Percentages */}
-            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+            {/* List of Station Types or Areas with Detailed Numbers & Percentages (Tự động mở rộng, không thanh cuộn dọc) */}
+            <div className="space-y-2.5">
               {(stationViewMode === 'loaiTram' ? stationTypeData : areaData).map((item, idx) => (
                 <div
                   key={item.name}
@@ -625,83 +624,75 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
         </div>
       </div>
 
-      {/* Row 3: Hiệu Suất Nhóm Công Tác & Phân Tích Bất Thường */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Nhóm Công Tác */}
-        <div className="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-2">
-              <div className="p-1.5 bg-blue-50 text-blue-600 rounded-lg">
-                <ShieldCheck className="w-5 h-5" />
-              </div>
-              <h3 className="text-sm font-bold text-slate-800">
-                Hiệu Suất Thực Hiện Theo Nhóm Công Tác Hiện Trường
-              </h3>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {teamData.slice(0, 5).map(team => (
-              <div key={team.team} className="bg-slate-50 border border-slate-200/80 rounded-lg p-3">
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="font-bold text-slate-800">{team.team}</span>
-                  <div className="flex items-center space-x-3">
-                    <span className="text-slate-500">
-                      <strong>{team.completed}</strong> / {team.total} điểm
-                    </span>
-                    <span className={`font-bold px-2 py-0.5 rounded-full text-[11px] ${
-                      team.rate >= 90 ? 'bg-emerald-100 text-emerald-700' : 'bg-blue-100 text-blue-700'
-                    }`}>
-                      {team.rate}%
-                    </span>
-                  </div>
-                </div>
-                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                  <div 
-                    className={`h-2 rounded-full transition-all duration-500 ${
-                      team.rate >= 90 ? 'bg-emerald-500' : 'bg-blue-600'
-                    }`} 
-                    style={{ width: `${team.rate}%` }}
-                  ></div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Bất Thường Kỹ Thuật */}
+      {/* Row 3: Phân Tích Bất Thường Kỹ Thuật (Nếu có) */}
+      {defectData.length > 0 && (
         <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
             <div className="flex items-center space-x-2">
               <div className="p-1.5 bg-rose-50 text-rose-600 rounded-lg">
                 <AlertCircle className="w-5 h-5" />
               </div>
-              <h3 className="text-sm font-bold text-slate-800">
-                Phân Loại Điểm Bất Thường
-              </h3>
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">
+                  Phân Loại Điểm Bất Thường & Sự Cố Kỹ Thuật
+                </h3>
+                <p className="text-xs text-slate-500">Các điểm đo phát hiện sai lệch, hư hỏng cần khắc phục</p>
+              </div>
+            </div>
+
+            {/* Total Badge in Header */}
+            <div className="flex items-center space-x-2 bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-lg">
+              <span className="text-xs text-rose-800 font-semibold">Tổng cộng bất thường:</span>
+              <span className="text-sm font-extrabold text-rose-700">{totalDefects} điểm</span>
+              <span className="text-[11px] text-rose-600 font-medium">({defectPercentage}%)</span>
             </div>
           </div>
 
-          {defectData.length === 0 ? (
-            <div className="text-center py-8 text-xs text-slate-400">
-              Không có bất thường nào được ghi nhận
+          {/* Prominent Summary Banner Before Specific Analysis */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-3.5 bg-gradient-to-r from-rose-50 to-amber-50/60 border border-rose-200/80 rounded-xl mb-4">
+            <div className="flex items-center space-x-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-600 text-white flex items-center justify-center font-extrabold text-lg shadow-sm">
+                {totalDefects}
+              </div>
+              <div>
+                <div className="text-xs font-bold text-rose-950">Tổng Điểm Đo Bất Thường</div>
+                <div className="text-[11px] text-rose-700 font-medium">Cần xử lý & khắc phục kỹ thuật</div>
+              </div>
             </div>
-          ) : (
-            <div className="space-y-2.5 text-xs">
-              {defectData.map(item => (
-                <div key={item.name} className="flex items-center justify-between p-2 rounded-lg bg-rose-50/50 border border-rose-100">
-                  <span className="text-rose-900 font-medium truncate max-w-[200px]" title={item.name}>
-                    {item.name}
-                  </span>
-                  <span className="font-bold bg-rose-200 text-rose-800 px-2 py-0.5 rounded-full text-[11px]">
-                    {item.value} điểm
-                  </span>
-                </div>
-              ))}
+
+            <div className="flex items-center justify-between sm:justify-center border-t sm:border-t-0 sm:border-l border-rose-200/70 pt-2 sm:pt-0 sm:px-4">
+              <div>
+                <div className="text-[11px] text-slate-500">Tỷ lệ trên toàn danh sách</div>
+                <div className="text-sm font-bold text-slate-800">{defectPercentage}% tổng điểm đo ({totalDefects}/{records.length})</div>
+              </div>
             </div>
-          )}
+
+            <div className="flex items-center justify-between sm:justify-end border-t sm:border-t-0 sm:border-l border-rose-200/70 pt-2 sm:pt-0 sm:pl-4">
+              <div className="sm:text-right">
+                <div className="text-[11px] text-slate-500">Phân loại theo dạng lỗi</div>
+                <div className="text-sm font-bold text-rose-700">{defectData.length} danh mục sự cố</div>
+              </div>
+            </div>
+          </div>
+
+          {/* Specific Itemized Breakdown */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            {defectData.map(item => (
+              <div
+                key={item.fullName}
+                className="flex items-center justify-between p-2.5 rounded-lg bg-rose-50/50 hover:bg-rose-100/60 border border-rose-100 transition"
+              >
+                <span className="text-rose-950 font-medium truncate mr-2" title={item.fullName}>
+                  {item.fullName}
+                </span>
+                <span className="font-bold bg-rose-200 text-rose-800 px-2.5 py-0.5 rounded-full text-[11px] shrink-0">
+                  {item.value} điểm
+                </span>
+              </div>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
