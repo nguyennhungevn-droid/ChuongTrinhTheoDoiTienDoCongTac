@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { 
   ResponsiveContainer, 
   BarChart, 
@@ -25,7 +25,10 @@ import {
   ShieldCheck, 
   AlertCircle,
   Clock,
-  Calendar
+  Calendar,
+  Building2,
+  MapPin,
+  Layers
 } from 'lucide-react';
 
 interface DashboardChartsProps {
@@ -94,45 +97,172 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
     return Object.values(typeMap);
   }, [records]);
 
-  // 3. Chart: By Current Transformer Ratio (Tỉ số TI)
-  const tiRatioData = useMemo(() => {
-    const tiMap: Record<string, { ratio: string; total: number; completed: number; pending: number }> = {};
+  // State to toggle between Station Type (Loại trạm) and Area (Khu vực)
+  const [stationViewMode, setStationViewMode] = useState<'loaiTram' | 'khuVuc'>('loaiTram');
+
+  // 3. Data: Thống kê Theo Loại Trạm (Station Type)
+  const stationTypeData = useMemo(() => {
+    const totalAll = records.length || 1;
+    const map: Record<string, { name: string; shortName: string; total: number; pending: number; completed: number }> = {};
+
     records.forEach(r => {
-      const ti = r.tiSoTI || '1/1';
-      if (!tiMap[ti]) {
-        tiMap[ti] = { ratio: ti, total: 0, completed: 0, pending: 0 };
+      let rawType = r.loaiTramChiTiet || r.loaiTram || 'Khác';
+      let name = rawType;
+      let shortName = rawType;
+
+      if (rawType.toLowerCase().includes('gián tiếp hạ thế') || rawType === 'CD') {
+        name = 'Trạm Chuyên Dùng (Gián tiếp HT)';
+        shortName = 'Trạm CD (HT)';
+      } else if (rawType.toLowerCase().includes('trực tiếp') || rawType === 'CC') {
+        name = 'Trạm Công Cộng (Đo đếm trực tiếp)';
+        shortName = 'Trạm CC (TT)';
+      } else if (rawType.toLowerCase().includes('trung thế') || rawType.toLowerCase().includes('22kv')) {
+        name = 'Trạm 22kV (Trung thế)';
+        shortName = 'Trạm 22kV';
       }
-      tiMap[ti].total += 1;
+
+      if (!map[name]) {
+        map[name] = { name, shortName, total: 0, pending: 0, completed: 0 };
+      }
+      map[name].total += 1;
       if (r.ketQuaXuLy.toLowerCase().includes('đã xử lý')) {
-        tiMap[ti].completed += 1;
+        map[name].completed += 1;
       } else {
-        tiMap[ti].pending += 1;
+        map[name].pending += 1;
       }
     });
 
-    return Object.values(tiMap)
-      .sort((a, b) => b.total - a.total)
-      .slice(0, 10); // Top 10 TI ratios
+    return Object.values(map).map(item => ({
+      ...item,
+      shareOfTotal: Number(((item.total / totalAll) * 100).toFixed(1)),
+      pendingRate: item.total > 0 ? Number(((item.pending / item.total) * 100).toFixed(1)) : 0,
+      completionRate: item.total > 0 ? Number(((item.completed / item.total) * 100).toFixed(1)) : 0
+    })).sort((a, b) => b.total - a.total);
   }, [records]);
 
-  // 4. Chart: By Appendix V (Loại điểm đo theo Phụ lục V)
-  const phuLucVData = useMemo(() => {
-    const plMap: Record<string, { name: string; shortName: string; total: number; completed: number; pending: number }> = {};
+  // Data: Thống kê Theo Nhóm Khu Vực (Area / Location)
+  const areaData = useMemo(() => {
+    const totalAll = records.length || 1;
+    const map: Record<string, { name: string; shortName: string; total: number; pending: number; completed: number }> = {};
+
     records.forEach(r => {
-      const name = r.loaiDiemDoPhuLucV || 'Khác';
-      const shortName = name.replace('Nhóm ', 'N.').replace('Công tơ ', '');
-      if (!plMap[name]) {
-        plMap[name] = { name, shortName, total: 0, completed: 0, pending: 0 };
+      let area = (r.khuVuc || '').trim();
+      if (!area) {
+        if (r.diaChiKhachHang && r.diaChiKhachHang.includes('Phường')) {
+          const match = r.diaChiKhachHang.match(/Phường\s+([^,]+)/i);
+          area = match ? match[1].trim() : 'Phú Mỹ';
+        } else {
+          area = 'Phú Mỹ';
+        }
       }
-      plMap[name].total += 1;
+
+      if (!map[area]) {
+        map[area] = { name: `Khu vực ${area}`, shortName: area, total: 0, pending: 0, completed: 0 };
+      }
+      map[area].total += 1;
       if (r.ketQuaXuLy.toLowerCase().includes('đã xử lý')) {
-        plMap[name].completed += 1;
+        map[area].completed += 1;
       } else {
-        plMap[name].pending += 1;
+        map[area].pending += 1;
       }
     });
 
-    return Object.values(plMap);
+    return Object.values(map).map(item => ({
+      ...item,
+      shareOfTotal: Number(((item.total / totalAll) * 100).toFixed(1)),
+      pendingRate: item.total > 0 ? Number(((item.pending / item.total) * 100).toFixed(1)) : 0,
+      completionRate: item.total > 0 ? Number(((item.completed / item.total) * 100).toFixed(1)) : 0
+    })).sort((a, b) => b.total - a.total);
+  }, [records]);
+
+  // 4. Chart: By Appendix V (Loại điểm đo theo Phụ lục V - Thứ tự chuẩn Nhóm 1 -> 2 -> 3 -> 4)
+  const phuLucVData = useMemo(() => {
+    const totalAll = records.length || 1;
+
+    const groupDefinitions = [
+      {
+        id: 'nhom-1',
+        order: 1,
+        groupCode: 'Nhóm 1',
+        groupName: 'Nhóm 1: Gián tiếp trung thế',
+        shortName: 'N.1 Trung thế',
+        fullName: 'Nhóm 1 - Công tơ gián tiếp trung thế',
+        color: '#2563eb',
+        badgeBg: 'bg-blue-100 text-blue-800 border-blue-200'
+      },
+      {
+        id: 'nhom-2',
+        order: 2,
+        groupCode: 'Nhóm 2',
+        groupName: 'Nhóm 2: Gián tiếp hạ thế',
+        shortName: 'N.2 Gián tiếp HT',
+        fullName: 'Nhóm 2 - Công tơ gián tiếp hạ thế',
+        color: '#8b5cf6',
+        badgeBg: 'bg-purple-100 text-purple-800 border-purple-200'
+      },
+      {
+        id: 'nhom-3',
+        order: 3,
+        groupCode: 'Nhóm 3',
+        groupName: 'Nhóm 3: 3 pha trực tiếp',
+        shortName: 'N.3 Trực tiếp 3P',
+        fullName: 'Nhóm 3 - Công tơ 3 pha trực tiếp',
+        color: '#06b6d4',
+        badgeBg: 'bg-cyan-100 text-cyan-800 border-cyan-200'
+      },
+      {
+        id: 'nhom-4',
+        order: 4,
+        groupCode: 'Nhóm 4',
+        groupName: 'Nhóm 4: 1 pha',
+        shortName: 'N.4 1 Pha',
+        fullName: 'Nhóm 4 - Công tơ 1 pha',
+        color: '#f59e0b',
+        badgeBg: 'bg-amber-100 text-amber-800 border-amber-200'
+      }
+    ];
+
+    const counts: Record<number, { total: number; completed: number; pending: number }> = {
+      1: { total: 0, completed: 0, pending: 0 },
+      2: { total: 0, completed: 0, pending: 0 },
+      3: { total: 0, completed: 0, pending: 0 },
+      4: { total: 0, completed: 0, pending: 0 }
+    };
+
+    records.forEach(r => {
+      const pl = (r.loaiDiemDoPhuLucV || '').toLowerCase();
+      let grp = 2; // Default fallback to N.2
+      if (pl.includes('nhóm 1') || pl.includes('n.1') || pl.includes('n_1') || pl.includes('trung thế')) {
+        grp = 1;
+      } else if (pl.includes('nhóm 2') || pl.includes('n.2') || pl.includes('n_2') || pl.includes('gián tiếp hạ thế')) {
+        grp = 2;
+      } else if (pl.includes('nhóm 3') || pl.includes('n.3') || pl.includes('n_3') || pl.includes('3 pha trực tiếp')) {
+        grp = 3;
+      } else if (pl.includes('nhóm 4') || pl.includes('n.4') || pl.includes('n_4') || pl.includes('1 pha')) {
+        grp = 4;
+      }
+
+      counts[grp].total += 1;
+      if (r.ketQuaXuLy.toLowerCase().includes('đã xử lý')) {
+        counts[grp].completed += 1;
+      } else {
+        counts[grp].pending += 1;
+      }
+    });
+
+    return groupDefinitions.map(def => {
+      const c = counts[def.order];
+      const phanBoRate = Number(((c.total / totalAll) * 100).toFixed(1));
+      const hoanThanhRate = c.total > 0 ? Number(((c.completed / c.total) * 100).toFixed(1)) : 0;
+      return {
+        ...def,
+        total: c.total,
+        completed: c.completed,
+        pending: c.pending,
+        phanBoRate, // Tỷ lệ phân bổ trong tổng danh sách
+        hoanThanhRate // Tỷ lệ hoàn thành kiểm tra
+      };
+    });
   }, [records]);
 
   // 5. Chart: By Inspection Teams (Nhóm công tác hiện trường)
@@ -276,69 +406,221 @@ export const DashboardCharts: React.FC<DashboardChartsProps> = ({ records, stats
         </div>
       </div>
 
-      {/* Row 2: Phụ Lục V & Tỉ Số TI */}
+      {/* Row 2: Thống Kê Theo Phụ Lục V (Nhóm 1, 2, 3, 4) & Tỉ Số TI */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Chart: Phụ Lục V */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-2">
-              <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
-                <Zap className="w-5 h-5" />
+        {/* Stats: Phụ Lục V */}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between mb-4">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 bg-indigo-50 text-indigo-600 rounded-lg">
+                  <Zap className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">
+                    Thống Kê Điểm Đo Theo Phụ Lục V (Nhóm 1, 2, 3, 4)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Số lượng công tơ, tỷ lệ phân bổ trong tổng danh sách & tiến độ
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">
-                  Phân Loại Theo Phụ Lục V
-                </h3>
-                <p className="text-xs text-slate-500">Gián tiếp hạ thế, trung thế & trực tiếp</p>
+              <span className="text-xs font-semibold px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                4 Nhóm chuẩn EVN
+              </span>
+            </div>
+
+            {/* Visual Multi-Segment Distribution Bar */}
+            <div className="mb-4">
+              <div className="flex items-center justify-between text-xs text-slate-500 mb-1.5 font-medium">
+                <span>Tỷ lệ phân bổ tổng thể (100%):</span>
+                <span>{records.length} công tơ</span>
+              </div>
+              <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex p-0.5 border border-slate-200">
+                {phuLucVData.map((item) => (
+                  <div
+                    key={item.id}
+                    className="h-full first:rounded-l-full last:rounded-r-full transition-all duration-500 relative group cursor-pointer"
+                    style={{ width: `${item.phanBoRate}%`, backgroundColor: item.color }}
+                    title={`${item.groupCode} (${item.shortName}): ${item.total} công tơ (${item.phanBoRate}%)`}
+                  />
+                ))}
               </div>
             </div>
-          </div>
 
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={phuLucVData} layout="vertical" margin={{ top: 5, right: 20, left: 30, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#f1f5f9" />
-                <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
-                <YAxis dataKey="shortName" type="category" tick={{ fontSize: 11, fill: '#334155' }} width={80} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
-                <Legend wrapperStyle={{ fontSize: '12px' }} />
-                <Bar dataKey="completed" name="Đã hoàn thành" fill="#10b981" stackId="a" />
-                <Bar dataKey="pending" name="Chưa xử lý" fill="#f59e0b" stackId="a" radius={[0, 4, 4, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
+            {/* 4 Group Stat Summary Grid (Order: 1 -> 2 -> 3 -> 4) */}
+            <div className="space-y-2.5">
+              {phuLucVData.map((item) => (
+                <div 
+                  key={item.id} 
+                  className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 flex flex-col justify-between hover:bg-slate-100/70 transition"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2 truncate">
+                      <span className={`text-xs font-bold px-2 py-0.5 rounded-md border ${item.badgeBg}`}>
+                        {item.groupCode}
+                      </span>
+                      <span className="text-xs font-bold text-slate-800 truncate" title={item.fullName}>
+                        {item.fullName}
+                      </span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md" title="Tỷ lệ phân bổ trong tổng danh sách">
+                        Chiếm {item.phanBoRate}%
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-xs py-1.5 px-2 bg-white rounded-lg border border-slate-200/60 mb-2">
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Số lượng</span>
+                      <strong className="text-slate-900 font-bold">{item.total}</strong> công tơ
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-emerald-600 block">Đã hoàn thành</span>
+                      <strong className="text-emerald-700 font-bold">{item.completed}</strong>
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-amber-600 block">Chưa xử lý</span>
+                      <strong className="text-amber-700 font-bold">{item.pending}</strong>
+                    </div>
+                  </div>
+
+                  {/* Micro Progress Bar: % Hoàn thành */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500 font-medium">Tiến độ kiểm tra:</span>
+                      <span className="font-bold text-emerald-600">{item.hoanThanhRate}% xong</span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                      <div 
+                        className="h-1.5 rounded-full bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${item.hoanThanhRate}%` }}
+                      ></div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* Chart: Tỉ Số Biến Dòng TI */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm">
-          <div className="flex items-center justify-between mb-4">
-            <div className="flex items-center space-x-2">
-              <div className="p-1.5 bg-amber-50 text-amber-600 rounded-lg">
-                <BarChart3 className="w-5 h-5" />
+        {/* Card: Thống Kê Nhóm Loại Trạm & Nhóm Khu Vực Cần Kiểm Tra */}
+        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center space-x-2">
+                <div className="p-1.5 bg-amber-50 text-amber-600 rounded-lg">
+                  {stationViewMode === 'loaiTram' ? (
+                    <Building2 className="w-5 h-5" />
+                  ) : (
+                    <MapPin className="w-5 h-5" />
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-800">
+                    {stationViewMode === 'loaiTram'
+                      ? 'Thống Kê Theo Loại Trạm Cần Kiểm Tra'
+                      : 'Thống Kê Theo Khu Vực Quản Lý'}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Số lượng công tơ, tỷ lệ phân bổ % & khối lượng cần xử lý
+                  </p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">
-                  Top 10 Tỉ Số Biến Dòng (TI) Phổ Biến
-                </h3>
-                <p className="text-xs text-slate-500">100/5, 150/5, 200/5, 400/5, 1/1...</p>
+
+              {/* View Mode Toggle Button */}
+              <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200">
+                <button
+                  onClick={() => setStationViewMode('loaiTram')}
+                  className={`flex items-center space-x-1 px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                    stationViewMode === 'loaiTram'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <Building2 className="w-3.5 h-3.5" />
+                  <span>Loại Trạm</span>
+                </button>
+                <button
+                  onClick={() => setStationViewMode('khuVuc')}
+                  className={`flex items-center space-x-1 px-2.5 py-1 rounded-md text-xs font-semibold transition ${
+                    stationViewMode === 'khuVuc'
+                      ? 'bg-white text-slate-900 shadow-xs'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  <MapPin className="w-3.5 h-3.5" />
+                  <span>Khu Vực</span>
+                </button>
               </div>
             </div>
-          </div>
 
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={tiRatioData} margin={{ top: 10, right: 10, left: -10, bottom: 20 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#f1f5f9" />
-                <XAxis dataKey="ratio" tick={{ fontSize: 10, fill: '#64748b' }} angle={-25} textAnchor="end" />
-                <YAxis tick={{ fontSize: 11, fill: '#64748b' }} />
-                <Tooltip contentStyle={{ backgroundColor: '#0f172a', borderRadius: '8px', color: '#fff', fontSize: '12px' }} />
-                <Bar dataKey="total" name="Số lượng điểm đo" fill="#3b82f6" radius={[4, 4, 0, 0]}>
-                  {tiRatioData.map((_, index) => (
-                    <Cell key={`cell-${index}`} fill={index === 0 ? '#1d4ed8' : '#3b82f6'} />
-                  ))}
-                </Bar>
-              </BarChart>
-            </ResponsiveContainer>
+            {/* List of Station Types or Areas with Detailed Numbers & Percentages */}
+            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
+              {(stationViewMode === 'loaiTram' ? stationTypeData : areaData).map((item, idx) => (
+                <div
+                  key={item.name}
+                  className="bg-slate-50 border border-slate-200/90 rounded-xl p-3 hover:bg-slate-100/70 transition"
+                >
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center space-x-2 truncate">
+                      <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[11px] font-bold flex items-center justify-center shrink-0">
+                        {idx + 1}
+                      </span>
+                      <span className="text-xs font-bold text-slate-800 truncate" title={item.name}>
+                        {item.name}
+                      </span>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <span className="text-xs font-extrabold text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md" title="Tỷ lệ phân bổ trong tổng số công tơ">
+                        Chiếm {item.shareOfTotal}%
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* Detailed 3-Box Stats */}
+                  <div className="grid grid-cols-3 gap-2 text-xs py-1.5 px-2 bg-white rounded-lg border border-slate-200/60 mb-2">
+                    <div>
+                      <span className="text-[11px] text-slate-500 block">Tổng số</span>
+                      <strong className="text-slate-900 font-bold">{item.total}</strong> điểm
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-amber-600 block">Cần kiểm tra</span>
+                      <strong className="text-amber-700 font-bold">{item.pending}</strong> ({item.pendingRate}%)
+                    </div>
+                    <div>
+                      <span className="text-[11px] text-emerald-600 block">Đã xử lý</span>
+                      <strong className="text-emerald-700 font-bold">{item.completed}</strong> ({item.completionRate}%)
+                    </div>
+                  </div>
+
+                  {/* Progress Bar: Completed vs Pending */}
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-slate-500">
+                        Đang cần kiểm tra: <strong className="text-amber-700">{item.pending}</strong> công tơ
+                      </span>
+                      <span className="font-semibold text-emerald-600">
+                        Đã xong {item.completionRate}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-200 rounded-full h-1.5 overflow-hidden flex">
+                      <div
+                        className="h-1.5 bg-emerald-500 transition-all duration-300"
+                        style={{ width: `${item.completionRate}%` }}
+                        title={`Đã hoàn thành: ${item.completed} (${item.completionRate}%)`}
+                      />
+                      <div
+                        className="h-1.5 bg-amber-500 transition-all duration-300"
+                        style={{ width: `${item.pendingRate}%` }}
+                        title={`Đang cần kiểm tra: ${item.pending} (${item.pendingRate}%)`}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </div>

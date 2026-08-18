@@ -1,6 +1,8 @@
 {
-  "name": "Quản lý Kiểm tra Công tơ Điện lực",
+  "name": "Quản lý Kiểm tra Công tơ ",
   "description": "Hệ thống theo dõi tiến độ hoàn thành kiểm tra công tơ theo Loại điện kế, Tỉ số TI/TU, Phụ lục V, Loại trạm, Khu vực theo tuần/tháng với Dashboard trực quan thời gian thực, đồng bộ Google Sheets 2 chiều và xuất báo cáo Excel/PDF.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

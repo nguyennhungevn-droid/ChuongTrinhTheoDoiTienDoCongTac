@@ -506,45 +506,24 @@ export default function App() {
           setFilter={setFilter}
         />
 
-        {/* Multi-Dimensional Filter Bar */}
-        <FilterBar
-          records={records}
-          filteredCount={filteredRecords.length}
-          filter={filter}
-          setFilter={setFilter}
-          onResetFilter={handleResetFilter}
-        />
+        {/* Multi-Dimensional Filter Bar (Chỉ hiển thị ở các tab danh sách, bảng dữ liệu, không hiển thị ở tab Dashboard trực quan) */}
+        {currentTab !== 'dashboard' && (
+          <FilterBar
+            records={records}
+            filteredCount={filteredRecords.length}
+            filter={filter}
+            setFilter={setFilter}
+            onResetFilter={handleResetFilter}
+          />
+        )}
 
         {/* Tab 1: Visual Dashboard View */}
         {currentTab === 'dashboard' && (
           <div>
             <DashboardCharts
-              records={filteredRecords}
+              records={records}
               stats={stats}
             />
-            {/* Quick Preview Table below Dashboard */}
-            <div className="mt-6">
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-sm font-bold text-slate-800">
-                  Dữ Liệu Điểm Đo Gần Đây Nhất
-                </h3>
-                <button
-                  onClick={() => setCurrentTab('table')}
-                  className="text-xs text-blue-600 hover:underline font-semibold"
-                >
-                  Xem toàn bộ {filteredRecords.length} điểm đo &rarr;
-                </button>
-              </div>
-              <DataTable
-                records={filteredRecords}
-                onViewDetail={(r) => setDetailRecord(r)}
-                onEditRecord={(r) => setEditRecord(r)}
-                onPrintRecord={handlePrintSingle}
-                onBatchUpdateStatus={handleBatchUpdateStatus}
-                onBatchAssignGroup={handleBatchAssignGroup}
-                isAdmin={isAdmin}
-              />
-            </div>
           </div>
         )}
 
