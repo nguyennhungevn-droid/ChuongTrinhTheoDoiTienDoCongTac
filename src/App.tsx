@@ -499,11 +499,8 @@ export default function App() {
           </div>
         </div>
 
-        {/* Global KPI Stat Cards (Hiển thị số liệu tổng quan cố định từ Google Sheet) */}
-        <StatCards stats={stats} />
-
-        {/* Multi-Dimensional Filter Bar (Chỉ hiển thị ở các tab danh sách, bảng dữ liệu, không hiển thị ở tab Dashboard trực quan) */}
-        {currentTab !== 'dashboard' && (
+        {/* Multi-Dimensional Filter Bar (Chỉ hiển thị ở tab Bảng Dữ Liệu và Kanban) */}
+        {(currentTab === 'table' || currentTab === 'kanban') && (
           <FilterBar
             records={records}
             filteredCount={filteredRecords.length}
@@ -515,7 +512,9 @@ export default function App() {
 
         {/* Tab 1: Visual Dashboard View */}
         {currentTab === 'dashboard' && (
-          <div>
+          <div className="space-y-6">
+            {/* Global KPI Stat Cards (Chỉ hiển thị ở tab Dashboard Trực Quan) */}
+            <StatCards stats={stats} />
             <DashboardCharts
               records={records}
               stats={stats}
@@ -547,10 +546,10 @@ export default function App() {
           />
         )}
 
-        {/* Tab 4: Weekly & Inspection Team Schedule Matrix */}
+        {/* Tab 4: Weekly & Inspection Team Schedule Matrix (Có bộ lọc phân công chuyên biệt) */}
         {currentTab === 'schedule' && (
           <WeeklySchedule
-            records={filteredRecords}
+            records={records}
             onViewDetail={(r) => setDetailRecord(r)}
             onEditRecord={(r) => setEditRecord(r)}
             isAdmin={isAdmin}
